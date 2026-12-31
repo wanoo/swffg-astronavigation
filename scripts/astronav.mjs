@@ -5,7 +5,7 @@
  * difficulté du test d'Astrogation FFG (vrais glyphes de dés), durée, coût, jet posté au chat.
  *
  * Données + image embarquées dans le module (data/planets.json, data/lanes.json, img/galaxy-map.jpg).
- * Dépend de Monk's Enhanced Journal (favoris = marque-pages MEJ sur les fiches planètes).
+ * Requiert Campaign Codex (fiches planètes ; favoris = tag « Favori »).
  */
 
 export const MODULE = "swffg-astronavigation";
@@ -782,13 +782,12 @@ export class AstronavApp extends foundry.applications.api.ApplicationV2 {
     const cur = currentWorld();
     if (cur && L.o.name !== cur) return ui.notifications.warn(`Astronav : votre position actuelle est « ${cur} ». Mets l'origine sur « ${cur} » avant le jet.`);
     const hasFFG = game.system.id === "starwarsffg";
-    PENDING_TRIP = { from: L.o.name, to: L.dst.name };   // un jet réussi déplacera le POI vers la destination
     await ChatMessage.create({
       content: `<h4>🎲 Astrogation — ${esc(L.o.name)} → ${esc(L.dst.name)}</h4>`
         + `<p>Difficulté <strong>${DN[L.chk.diff]}</strong>${L.chk.upgrades ? " (↑" + L.chk.upgrades + ")" : ""} — ${dice({ di: L.pool.difficulty, ch: L.pool.challenge, bo: L.pool.boost, se: L.pool.setback })}</p>`
         + `<p style="font-size:11px;opacity:.7">${fmtDays(L.route.days)} · ${L.route.cases.total.toFixed(1)} cases</p>`
         + (hasFFG ? `<button class="ffg-pool-to-player">🎲 Lancer (obstacle dans le pool)</button>` : ""),
-      flags: hasFFG ? { starwarsffg: { dicePool: L.pool, description: `Astrogation ${L.o.name}→${L.dst.name}`, roll: { data: { astronavTrip: { from: L.o.name, to: L.dst.name } }, skillName: "Astrogation", item: {}, flavor: "", sound: null } } } : {},
+      flags: hasFFG ? { starwarsffg: { dicePool: L.pool, description: `Astrogation ${L.o.name}→${L.dst.name}`, roll: { data: { astronavTrip: { from: L.o.name, to: L.dst.name } }, skillName: `Astrogation ${L.o.name}→${L.dst.name}`, item: {}, flavor: "", sound: null } } } : {},
     });
     ui.notifications.info("Jet d'Astrogation posté dans le chat.");
   }
@@ -796,19 +795,27 @@ export class AstronavApp extends foundry.applications.api.ApplicationV2 {
 
 /* ------------------------------------------- presets « départ / arrivée » --- */
 export const LEG = { from: null, to: null };
-let PENDING_TRIP = null;   // voyage en attente d'un jet ; sur réussite → POI vers la destination
 
-// Un jet d'Astrogation réussi déplace la position courante (POI) vers la destination.
-Hooks.on("ffgDiceMessage", (roll) => {
+/** Voyage porté par le libellé d'un jet (« … Astrogation A→B… ») : {from,to}, ou null si ce n'est pas un
+ * jet de voyage. Un autre jet d'Astrogation (même compétence, autre contexte) ne déplace jamais le vaisseau. */
+export function tripOfLabel(label) {
+  const m = /Astrogation (.+?)→(.+?)(?:\.{3}|…)?$/.exec(String(label || "").trim());
+  return m ? { from: m[1].trim(), to: m[2].trim() } : null;
+}
+
+// Un jet d'Astrogation réussi déplace la position courante (POI) vers la destination. On lit le MESSAGE de
+// chat du jet (reçu par tous les clients, donc aussi quand c'est un joueur qui lance) : le système n'expose
+// ni le libellé ni les données du jet dans son hook ffgDiceMessage.
+Hooks.on("createChatMessage", async (msg) => {
   try {
-    if (!PENDING_TRIP) return;
-    const trip = roll?.data?.astronavTrip;
-    const txt = [roll?.flavorText, roll?.data?.description, roll?.data?.skillName].filter(Boolean).join(" | ");
-    if (!trip && !/astrogation/i.test(txt)) return;               // pas notre jet
-    const net = (roll?.ffg?.success || 0) - (roll?.ffg?.failure || 0);
-    if (net <= 0) return;                                          // échec : on ne bouge pas
-    const dest = trip?.to || PENDING_TRIP.to; PENDING_TRIP = null;
-    if (dest && BY_NAME?.[dest]) setCurrentWorld(dest);
+    if (!game.user.isGM) return;                                   // currentWorld est un réglage de monde (écriture idempotente)
+    const roll = msg.rolls?.[0], trip = tripOfLabel(msg.flavor);
+    if (!trip || !roll?.ffg) return;                               // pas un jet de voyage
+    if ((roll.ffg.success || 0) - (roll.ffg.failure || 0) <= 0) return;   // échec : on ne bouge pas
+    await ensureData();
+    if (!BY_NAME[trip.to]) return;
+    await setCurrentWorld(trip.to);
+    Hooks.callAll("swffgAstronav.arrived", trip);                  // ex. le Holocron déduit le coût du voyage
   } catch { /* détection best-effort */ }
 });
 

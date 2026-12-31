@@ -10,7 +10,7 @@ Cf. mémoires [[astronav]] et [[swffg-astronav-module]].
 
 ## Dépôt & GitHub
 - GitHub : **wanoo/swffg-astronavigation** — <https://github.com/wanoo/swffg-astronavigation>
-- Branche : `master`. Version actuelle **1.7.5**.
+- Branche : `master`. Version actuelle **2.0.5**.
 
 ## Suivi (issues / PR)
 - `gh issue list -R wanoo/swffg-astronavigation`
