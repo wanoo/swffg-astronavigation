@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.5 — Foundry 14, jet de voyage fiable
+
+- **Vérifié pour Foundry 14.**
+- **Correctif** : seul le jet du voyage affiché déplace le vaisseau. Avant, tout jet
+  d'Astrogation réussi (même sans rapport) pouvait le déplacer vers la dernière
+  destination demandée.
+- Tests (`node --test`) sur le calcul de route, la difficulté et le coût.
+
 ## 2.0.1 — Tags de caractéristiques : Terrain & Climat
 
 - Les fiches planètes portent leurs **caractéristiques clés en tags Campaign
